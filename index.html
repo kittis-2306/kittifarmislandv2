@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mini Farm Island 3D</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Kanit', sans-serif; background-color: #87CEEB; user-select: none; -webkit-user-select: none; }
+        canvas { display: block; }
+        
+        /* Glassmorphism UI */
+        .glass {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.1);
+            color: #333;
+        }
+
+        #ui-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .pointer-events-auto { pointer-events: auto; }
+
+        /* Top Bar */
+        #top-bar { position: absolute; top: 15px; left: 15px; padding: 10px 20px; display: flex; gap: 20px; align-items: center; font-size: 1.2rem; font-weight: 600; }
+        .coin-icon { color: #FFD700; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); }
+        
+        /* Inventory / Sell Button */
+        #inventory-panel { position: absolute; top: 15px; right: 15px; padding: 10px 20px; text-align: right; }
+        #sell-btn { margin-top: 10px; background: #4CAF50; color: white; border: none; padding: 8px 15px; border-radius: 10px; cursor: pointer; font-family: 'Kanit'; font-weight: 600; transition: transform 0.1s; }
+        #sell-btn:active { transform: scale(0.95); }
+        #sell-btn:hover { background: #45a049; }
+
+        /* Shop Panel */
+        #shop-panel { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 500px; padding: 15px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 10px; }
+        .tab-btn { flex: 1; padding: 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.5); cursor: pointer; font-family: 'Kanit'; font-weight: 600; transition: 0.2s; }
+        .tab-btn.active { background: #FF9800; color: white; }
+        .shop-content { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; }
+        .shop-item { min-width: 100px; background: rgba(255,255,255,0.6); padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; border: 2px solid transparent; transition: 0.2s; }
+        .shop-item:hover { background: rgba(255,255,255,0.9); }
+        .shop-item.selected { border-color: #FF9800; background: rgba(255, 235, 205, 0.9); }
+        .item-name { font-weight: 600; font-size: 0.9rem; }
+        .item-cost { color: #d32f2f; font-size: 0.8rem; }
+        .item-profit { color: #388e3c; font-size: 0.8rem; }
+        .build-item { background: rgba(200, 230, 255, 0.7); }
+
+        /* Start Screen */
+        #start-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(135, 206, 235, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; }
+        #start-btn { font-size: 2rem; padding: 15px 40px; background: #FF9800; color: white; border: none; border-radius: 20px; cursor: pointer; font-family: 'Kanit'; box-shadow: 0 5px 15px rgba(0,0,0,0.2); animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        /* Floating Text */
+        .floating-text { position: absolute; font-weight: 600; font-size: 1.2rem; pointer-events: none; animation: floatUp 1s ease-out forwards; text-shadow: 1px 1px 2px rgba(0,0,0,0.8); z-index: 50; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -150%); } }
+
+        /* Robot Label */
+        #robot-label { position: absolute; background: white; padding: 5px 10px; border-radius: 15px; font-size: 0.9rem; font-weight: 600; box-shadow: 0 2px 5px rgba(0,0,0,0.2); pointer-events: none; transform: translate(-50%, -100%); transition: opacity 0.2s; white-space: nowrap; z-index: 10;}
+        .label-buff { color: #2196F3; }
+        .label-broke { color: #f44336; }
+
+        /* Modal Quiz */
+        #quiz-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 90%; max-width: 450px; text-align: center; padding: 20px; display: none; z-index: 60; }
+        #quiz-question { font-size: 1.2rem; font-weight: 600; margin-bottom: 20px; min-height: 3em; display: flex; align-items: center; justify-content: center; }
+        .quiz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .quiz-btn { padding: 10px; font-size: 1rem; border: none; border-radius: 10px; background: #2196F3; color: white; cursor: pointer; font-family: 'Kanit'; transition: 0.1s; }
+        .quiz-btn:active { transform: scale(0.9); }
+        .quiz-btn:hover { background: #1976D2; }
+        .quiz-btn:disabled { background: #B0BEC5; cursor: not-allowed; transform: none; }
+        
+        #ai-sparkle { color: #FFD700; animation: spin 3s linear infinite; display: inline-block; margin-right: 8px;}
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1 style="color: white; font-size: 3rem; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); margin-bottom: 40px;">Mini Farm Island 3D</h1>
+        <button id="start-btn">เริ่มเกม (แตะหน้าจอ)</button>
+    </div>
+
+    <!-- UI Layer -->
+    <div id="ui-container">
+        <div id="top-bar" class="glass pointer-events-auto">
+            <div><span class="coin-icon">💰</span> <span id="money-display">100</span></div>
+        </div>
+
+        <div id="inventory-panel" class="glass pointer-events-auto">
+            <div style="font-weight: 600; margin-bottom: 5px;">คลังผลผลิต</div>
+            <div id="inventory-display" style="font-size: 0.9rem;">ว่างเปล่า</div>
+            <button id="sell-btn" onclick="sellAll()">ขายผลผลิตทั้งหมด</button>
+        </div>
+
+        <div id="shop-panel" class="glass pointer-events-auto">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('seeds')">🌱 เมล็ดพันธุ์</button>
+                <button class="tab-btn" onclick="switchTab('build')">🔨 ก่อสร้าง</button>
+            </div>
+            
+            <div id="tab-seeds" class="shop-content">
+                <div class="shop-item selected" onclick="selectSeed('tomato')">
+                    <div style="font-size: 1.5rem;">🍅</div>
+                    <div class="item-name">มะเขือเทศ</div>
+                    <div class="item-cost">ทุน: 10</div>
+                    <div class="item-profit">ขาย: 25 (5วิ)</div>
+                </div>
+                <div class="shop-item" onclick="selectSeed('carrot')">
+                    <div style="font-size: 1.5rem;">🥕</div>
+                    <div class="item-name">แครอท</div>
+                    <div class="item-cost">ทุน: 20</div>
+                    <div class="item-profit">ขาย: 60 (8วิ)</div>
+                </div>
+                <div class="shop-item" onclick="selectSeed('cabbage')">
+                    <div style="font-size: 1.5rem;">🥬</div>
+                    <div class="item-name">กะหล่ำปลี</div>
+                    <div class="item-cost">ทุน: 50</div>
+                    <div class="item-profit">ขาย: 200 (12วิ)</div>
+                </div>
+            </div>
+
+            <div id="tab-build" class="shop-content" style="display: none;">
+                <div class="shop-item build-item" id="btn-expand" onclick="buyExpand()">
+                    <div style="font-size: 1.5rem;">🔲</div>
+                    <div class="item-name">ขยายแปลง</div>
+                    <div class="item-cost" id="expand-cost">ราคา: 150</div>
+                    <div class="item-profit" id="expand-status">ปัจจุบัน: 6/12</div>
+                </div>
+                <div class="shop-item build-item" id="btn-house" onclick="buyHouseUpgrade()">
+                    <div style="font-size: 1.5rem;">🏠</div>
+                    <div class="item-name">ต่อเติมบ้าน</div>
+                    <div class="item-cost" id="house-cost">ราคา: 300</div>
+                    <div class="item-profit" id="house-status">Lv. 1</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Robot Label -->
+        <div id="robot-label">✨ AI QUIZ 🤖</div>
+
+        <!-- Quiz Modal -->
+        <div id="quiz-modal" class="glass pointer-events-auto">
+            <div id="quiz-question"><span id="ai-sparkle">✨</span> กำลังเชื่อมต่อกับ AI...</div>
+            <div class="quiz-grid">
+                <button class="quiz-btn" onclick="answerQuiz(0)" id="qbtn-0" disabled>...</button>
+                <button class="quiz-btn" onclick="answerQuiz(1)" id="qbtn-1" disabled>...</button>
+                <button class="quiz-btn" onclick="answerQuiz(2)" id="qbtn-2" disabled>...</button>
+                <button class="quiz-btn" onclick="answerQuiz(3)" id="qbtn-3" disabled>...</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+// --- GEMINI API SETUP ---
+const apiKey = ""; // API Key will be injected by the environment
+
+// ฟังก์ชันสำหรับเรียก API แบบมีการ Retry อัตโนมัติ (Exponential Backoff)
+async function fetchWithRetry(url, options, retries = 5) {
+    const delays = [1000, 2000, 4000, 8000, 16000];
+    for (let i = 0; i < retries; i++) {
+        try {
+            const response = await fetch(url, options);
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            return await response.json();
+        } catch (e) {
+            if (i === retries - 1) throw e;
+            await new Promise(res => setTimeout(res, delays[i]));
+        }
+    }
+}
+
+// ฟังก์ชันสร้างคำถามด้วย Gemini LLM
+async function getAIQuiz() {
+    const prompt = "สร้างคำถามทดสอบความรู้ทั่วไป 1 ข้อเกี่ยวกับ ธรรมชาติ ต้นไม้ หรือเกษตรกรรม (ภาษาไทย) พร้อมตัวเลือก 4 ข้อ ตัวเลือกต้องไม่ยาวเกินไป และระบุ index ของข้อที่ถูกต้อง (0-3)";
+    const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+                type: "OBJECT",
+                properties: {
+                    question: { type: "STRING" },
+                    options: { type: "ARRAY", items: { type: "STRING" } },
+                    correct_index: { type: "INTEGER" }
+                },
+                required: ["question", "options", "correct_index"]
+            }
+        }
+    };
+    
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    
+    const data = await fetchWithRetry(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error("Invalid response format");
+    return JSON.parse(text);
+}
+
+// --- GAME STATE ---
+let money = 100;
+let inventory = { tomato: 0, carrot: 0, cabbage: 0 };
+let activePlotsCount = 6;
+let maxPlots = 12;
+let houseLevel = 1;
+let selectedSeed = 'tomato';
+const cropsData = {
+    tomato:  { cost: 10, sell: 25, time: 5, color: 0xff3333, name: 'มะเขือเทศ' },
+    carrot:  { cost: 20, sell: 60, time: 8, color: 0xff8800, name: 'แครอท' },
+    cabbage: { cost: 50, sell: 200, time: 12, color: 0x88ff88, name: 'กะหล่ำปลี' }
+};
+const houseUpgradeCost = { 2: 300, 3: 800 };
+
+// --- THREE.JS SETUP ---
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x87CEEB, 0.015);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 15, 20);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.maxPolarAngle = Math.PI / 2 - 0.1; // Prevent looking under island
+controls.minDistance = 10;
+controls.maxDistance = 40;
+controls.target.set(0, 0, 0);
+
+// Lighting
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+hemiLight.position.set(0, 20, 0);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(15, 20, 10);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
+dirLight.shadow.camera.left = -20;
+dirLight.shadow.camera.right = 20;
+dirLight.shadow.camera.top = 20;
+dirLight.shadow.camera.bottom = -20;
+scene.add(dirLight);
+
+// --- AUDIO SETUP (Tone.js) ---
+let synth, coinSynth, errorSynth, popSynth, drumSynth;
+async function initAudio() {
+    await Tone.start();
+    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+    synth.volume.value = -10;
+    
+    coinSynth = new Tone.FMSynth({
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 },
+        modulationIndex: 2
+    }).toDestination();
+    coinSynth.volume.value = -12;
+
+    errorSynth = new Tone.MembraneSynth().toDestination();
+    
+    popSynth = new Tone.Synth({
+        oscillator: { type: "sine" },
+        envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+    }).toDestination();
+    popSynth.volume.value = -5;
+}
+
+function playSound(type) {
+    if(!synth) return;
+    const now = Tone.now();
+    switch(type) {
+        case 'plant': popSynth.triggerAttackRelease("C5", "16n", now); break;
+        case 'harvest': popSynth.triggerAttackRelease("G5", "16n", now); setTimeout(()=>popSynth.triggerAttackRelease("C6", "16n", Tone.now()), 100); break;
+        case 'coin': coinSynth.triggerAttackRelease("E5", "16n", now); break;
+        case 'error': errorSynth.triggerAttackRelease("C2", "8n", now); break;
+        case 'upgrade': synth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "4n", now); break;
+        case 'buff': synth.triggerAttackRelease(["G4", "B4", "D5", "G5"], "4n", now); break;
+        case 'robot_break': errorSynth.triggerAttackRelease("G1", "4n", now); setTimeout(()=>errorSynth.triggerAttackRelease("C1", "2n", Tone.now()), 150); break;
+    }
+}
+
+// --- ENVIRONMENT CREATION ---
+// 1. Ocean
+const waterGeo = new THREE.PlaneGeometry(200, 200, 32, 32);
+waterGeo.rotateX(-Math.PI / 2);
+const waterMat = new THREE.MeshPhongMaterial({ color: 0x006994, flatShading: true, transparent: true, opacity: 0.8 });
+const water = new THREE.Mesh(waterGeo, waterMat);
+water.position.y = -3;
+water.receiveShadow = true;
+scene.add(water);
+
+// Store original water vertices for wave animation
+const waterVertices = [];
+const posAttr = waterGeo.attributes.position;
+for(let i=0; i<posAttr.count; i++) {
+    waterVertices.push({ x: posAttr.getX(i), y: posAttr.getY(i), z: posAttr.getZ(i), ang: Math.random() * Math.PI*2, amp: 0.2 + Math.random()*0.3, speed: 0.01 + Math.random()*0.02 });
+}
+
+// 2. Island
+const islandGroup = new THREE.Group();
+scene.add(islandGroup);
+
+const islandTopGeo = new THREE.CylinderGeometry(15, 12, 2, 32);
+const islandTopMat = new THREE.MeshLambertMaterial({ color: 0x7CB342 });
+const islandTop = new THREE.Mesh(islandTopGeo, islandTopMat);
+islandTop.position.y = -1;
+islandTop.receiveShadow = true;
+islandGroup.add(islandTop);
+
+const islandBotGeo = new THREE.CylinderGeometry(12, 6, 4, 32);
+const islandBotMat = new THREE.MeshLambertMaterial({ color: 0xD2B48C }); // Sand color
+const islandBot = new THREE.Mesh(islandBotGeo, islandBotMat);
+islandBot.position.y = -4;
+islandGroup.add(islandBot);
+
+// 3. Trees
+const trees = [];
+function createTree(x, z) {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 2, 8), new THREE.MeshLambertMaterial({color: 0x5D4037}));
+    trunk.position.y = 1;
+    trunk.castShadow = true;
+    const leaves = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 8), new THREE.MeshLambertMaterial({color: 0x2E7D32, flatShading: true}));
+    leaves.position.y = 3;
+    leaves.castShadow = true;
+    tree.add(trunk);
+    tree.add(leaves);
+    tree.position.set(x, 0, z);
+    
+    // Randomize scale
+    const s = 0.8 + Math.random()*0.4;
+    tree.scale.set(s,s,s);
+    islandGroup.add(tree);
+    
+    trees.push({ mesh: tree, phase: Math.random() * Math.PI * 2, speed: 0.02 + Math.random()*0.01 });
+}
+// Place trees around edges
+for(let i=0; i<10; i++) {
+    const angle = (i / 10) * Math.PI * 2;
+    const radius = 12.5 + Math.random() * 1.5;
+    if(angle > Math.PI*0.8 && angle < Math.PI*1.4) continue; // Leave space for house/farm in front/left
+    createTree(Math.cos(angle)*radius, Math.sin(angle)*radius);
+}
+
+// 4. House & Smoke
+const houseGroup = new THREE.Group();
+houseGroup.position.set(5, 0, -6);
+islandGroup.add(houseGroup);
+let smokeParticles = [];
+const smokeGeo = new THREE.SphereGeometry(0.3, 6, 6);
+const smokeMat = new THREE.MeshLambertMaterial({color: 0xffffff, transparent: true, opacity: 0.5});
+
+function buildHouse(level) {
+    // Clear old house
+    while(houseGroup.children.length > 0){ 
+        const child = houseGroup.children[0];
+        houseGroup.remove(child); 
+        if(child.geometry) child.geometry.dispose();
+        if(child.material) child.material.dispose();
+    }
+    
+    const woodMat = new THREE.MeshLambertMaterial({color: 0x8D6E63});
+    const roofMat = new THREE.MeshLambertMaterial({color: 0xE53935});
+    const wallMat = new THREE.MeshLambertMaterial({color: 0xFFF8E1});
+    
+    if(level === 1) {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(4, 3, 4), wallMat);
+        body.position.y = 1.5;
+        body.castShadow = true; houseGroup.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 2, 4), roofMat);
+        roof.rotation.y = Math.PI/4; roof.position.y = 4;
+        roof.castShadow = true; houseGroup.add(roof);
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 0.5), woodMat);
+        chimney.position.set(1, 4, -1); houseGroup.add(chimney);
+    } 
+    else if (level === 2) {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.5, 5), wallMat);
+        body.position.y = 1.75; body.castShadow = true; houseGroup.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(5, 2.5, 4), roofMat);
+        roof.rotation.y = Math.PI/4; roof.position.y = 4.75; roof.castShadow = true; houseGroup.add(roof);
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2, 0.6), woodMat);
+        chimney.position.set(2, 5, -1.5); houseGroup.add(chimney);
+    }
+    else {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(7, 5, 6), wallMat);
+        body.position.y = 2.5; body.castShadow = true; houseGroup.add(body);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(6, 3, 4), roofMat);
+        roof.rotation.y = Math.PI/4; roof.position.y = 6.5; roof.castShadow = true; houseGroup.add(roof);
+        const porch = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 2), woodMat);
+        porch.position.set(0, 0.1, 4); houseGroup.add(porch);
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 0.8), woodMat);
+        chimney.position.set(2.5, 6, -2); houseGroup.add(chimney);
+    }
+    
+    // Add smoke pool
+    smokeParticles = [];
+    for(let i=0; i<5; i++) {
+        const p = new THREE.Mesh(smokeGeo, smokeMat);
+        p.position.set(level===1?1:level===2?2:2.5, level===1?4.5:level===2?5.5:7, level===1?-1:level===2?-1.5:-2);
+        p.userData = { offset: i * 0.2, baseY: p.position.y, baseX: p.position.x };
+        houseGroup.add(p);
+        smokeParticles.push(p);
+    }
+}
+buildHouse(1);
+
+// 5. Well & Robot
+const wellGroup = new THREE.Group();
+const wellBody = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.5, 16), new THREE.MeshLambertMaterial({color: 0x9E9E9E}));
+wellBody.position.y = 0.75; wellBody.castShadow = true; wellGroup.add(wellBody);
+const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1, 4), new THREE.MeshLambertMaterial({color: 0x795548}));
+wellRoof.position.y = 2.5; wellRoof.rotation.y = Math.PI/4; wellGroup.add(wellRoof);
+const wellPole1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5), new THREE.MeshLambertMaterial({color: 0x5D4037}));
+wellPole1.position.set(0.8, 1.5, 0); wellGroup.add(wellPole1);
+const wellPole2 = wellPole1.clone(); wellPole2.position.set(-0.8, 1.5, 0); wellGroup.add(wellPole2);
+wellGroup.position.set(-8, 0, -2);
+islandGroup.add(wellGroup);
+
+const robot = new THREE.Group();
+const botMat = new THREE.MeshLambertMaterial({color: 0xB0BEC5});
+const botBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 1), botMat);
+botBody.position.y = 1; botBody.castShadow = true; robot.add(botBody);
+const botHead = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), botMat);
+botHead.position.y = 2.4; botHead.castShadow = true; robot.add(botHead);
+const botEye = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.2, 0.1), new THREE.MeshBasicMaterial({color: 0x00FFFF}));
+botEye.position.set(0, 2.5, 0.51); robot.add(botEye);
+const botAntenna = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5), botMat);
+botAntenna.position.y = 3; robot.add(botAntenna);
+const botAntennaTop = new THREE.Mesh(new THREE.SphereGeometry(0.15), new THREE.MeshBasicMaterial({color: 0xFF5252}));
+botAntennaTop.position.y = 3.3; robot.add(botAntennaTop);
+robot.position.set(-7, 0, 2);
+robot.rotation.y = Math.PI/4;
+islandGroup.add(robot);
+
+// --- FARM PLOTS LOGIC ---
+const plots = [];
+const plotObjects = []; // for raycasting
+const plotGeo = new THREE.BoxGeometry(1.8, 0.2, 1.8);
+const dirtMat = new THREE.MeshLambertMaterial({color: 0x5D4037});
+const lockedMat = new THREE.MeshLambertMaterial({color: 0x8D6E63, transparent: true, opacity: 0.3});
+
+const startX = -3;
+const startZ = 2;
+const spacing = 2;
+
+for(let i=0; i<maxPlots; i++) {
+    const row = Math.floor(i / 4);
+    const col = i % 4;
+    
+    const plotMesh = new THREE.Mesh(plotGeo, i < activePlotsCount ? dirtMat : lockedMat);
+    plotMesh.position.set(startX + col*spacing, 0.1, startZ + row*spacing);
+    plotMesh.receiveShadow = true;
+    plotMesh.userData = { id: i, isPlot: true };
+    islandGroup.add(plotMesh);
+    plotObjects.push(plotMesh);
+
+    // Progress bar setup (3D plane)
+    const barGroup = new THREE.Group();
+    const barBg = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2), new THREE.MeshBasicMaterial({color: 0x000000, depthTest: false}));
+    const barFg = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.2), new THREE.MeshBasicMaterial({color: 0x00FF00, depthTest: false}));
+    barFg.position.z = 0.01;
+    barFg.geometry.translate(0.5, 0, 0); // Pivot at left
+    barFg.position.x = -0.5;
+    barFg.scale.x = 0.01;
+    barGroup.add(barBg); barGroup.add(barFg);
+    barGroup.position.set(0, 1.5, 0);
+    barGroup.visible = false;
+    barGroup.renderOrder = 999;
+    plotMesh.add(barGroup);
+
+    plots.push({
+        mesh: plotMesh,
+        state: 'empty', // empty, growing, ready
+        cropType: null,
+        timer: 0,
+        maxTime: 0,
+        cropMesh: null,
+        barGroup: barGroup,
+        barFg: barFg
+    });
+}
+
+function createCropMesh(type) {
+    const group = new THREE.Group();
+    if(type === 'tomato') {
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 16), new THREE.MeshLambertMaterial({color: cropsData[type].color}));
+        body.position.y = 0.4; body.castShadow = true; group.add(body);
+        const leaf = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0, 0.2, 4), new THREE.MeshLambertMaterial({color: 0x2E7D32}));
+        leaf.position.y = 0.85; group.add(leaf);
+    } else if (type === 'carrot') {
+        const body = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 16), new THREE.MeshLambertMaterial({color: cropsData[type].color}));
+        body.rotation.x = Math.PI; body.position.y = 0.4; body.castShadow = true; group.add(body);
+        const leaf = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0, 0.4, 4), new THREE.MeshLambertMaterial({color: 0x2E7D32}));
+        leaf.position.y = 1.0; group.add(leaf);
+    } else { // cabbage
+        const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5), new THREE.MeshLambertMaterial({color: cropsData[type].color, flatShading:true}));
+        body.position.y = 0.5; body.castShadow = true; group.add(body);
+    }
+    return group;
+}
+
+// --- INTERACTION LOGIC ---
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+window.addEventListener('pointerdown', (event) => {
+    // Ignore clicks on UI
+    if(event.target.tagName === 'BUTTON' || event.target.closest('.glass') || quizActive) return;
+
+    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    
+    raycaster.setFromCamera(mouse, camera);
+    
+    // Check Robot Click
+    const botIntersects = raycaster.intersectObject(robot, true);
+    if(botIntersects.length > 0 && !quizActive && robotState === 'normal') {
+        openQuiz();
+        return;
+    }
+
+    // Check Plots Click
+    const intersects = raycaster.intersectObjects(plotObjects);
+    if(intersects.length > 0) {
+        const plotId = intersects[0].object.userData.id;
+        handlePlotClick(plotId);
+    }
+});
+
+function handlePlotClick(id) {
+    if(id >= activePlotsCount) {
+        showFloatingText("ล็อคอยู่!", plots[id].mesh, "#ff0000");
+        playSound('error');
+        return;
+    }
+    
+    const plot = plots[id];
+    
+    if(plot.state === 'empty') {
+        const cost = cropsData[selectedSeed].cost;
+        if(money >= cost) {
+            money -= cost;
+            updateUI();
+            showFloatingText(`-${cost}`, plot.mesh, "#ff4444");
+            playSound('plant');
+            
+            plot.state = 'growing';
+            plot.cropType = selectedSeed;
+            plot.timer = 0;
+            plot.maxTime = cropsData[selectedSeed].time;
+            
+            plot.cropMesh = createCropMesh(selectedSeed);
+            plot.cropMesh.scale.set(0.2, 0.2, 0.2); // start small
+            plot.mesh.add(plot.cropMesh);
+            
+            plot.barGroup.visible = true;
+            plot.barFg.scale.x = 0.01;
+        } else {
+            showFloatingText("เงินไม่พอ!", plot.mesh, "#ff0000");
+            playSound('error');
+        }
+    } else if (plot.state === 'ready') {
+        playSound('harvest');
+        showFloatingText(`+1 ${cropsData[plot.cropType].name}`, plot.mesh, "#4CAF50");
+        inventory[plot.cropType]++;
+        updateUI();
+        
+        plot.mesh.remove(plot.cropMesh);
+        plot.state = 'empty';
+        plot.cropType = null;
+        plot.cropMesh = null;
+    }
+}
+
+// --- ROBOT MINI-GAME LOGIC ---
+let robotState = 'normal'; // normal, buff, broken
+let robotTimer = 0;
+let waterBuffActive = false;
+let quizActive = false;
+let correctAnsIndex = 0;
+const robotLabelDom = document.getElementById('robot-label');
+const quizModal = document.getElementById('quiz-modal');
+
+// Robot Particles (Sparks & Water)
+const particles = [];
+const particleGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+const sparkMat = new THREE.MeshBasicMaterial({color: 0xFF9800});
+const waterDropMat = new THREE.MeshBasicMaterial({color: 0x03A9F4});
+
+function spawnParticles(type, count, posGroup) {
+    const worldPos = new THREE.Vector3();
+    posGroup.getWorldPosition(worldPos);
+    
+    for(let i=0; i<count; i++) {
+        const p = new THREE.Mesh(particleGeo, type==='spark' ? sparkMat : waterDropMat);
+        p.position.copy(worldPos);
+        if(type==='spark') p.position.y += 2; // spawn from head
+        else p.position.y += 5; // rain from above
+        
+        scene.add(p);
+        particles.push({
+            mesh: p,
+            type: type,
+            velX: (Math.random()-0.5) * (type==='spark'?4:10),
+            velY: (Math.random()) * (type==='spark'?5:0) + (type==='spark'?2:-5),
+            velZ: (Math.random()-0.5) * (type==='spark'?4:10),
+            life: 1.0
+        });
+    }
+}
+
+async function openQuiz() {
+    quizActive = true;
+    quizModal.style.display = 'block';
+    
+    // ตั้งค่า UI ระหว่างรอโหลด
+    document.getElementById('quiz-question').innerHTML = '<span id="ai-sparkle">✨</span> กำลังคิดคำถาม...';
+    for(let i=0; i<4; i++) {
+        const btn = document.getElementById(`qbtn-${i}`);
+        btn.innerText = '...';
+        btn.disabled = true;
+    }
+
+    try {
+        // เรียกใช้ Gemini API
+        const quizData = await getAIQuiz();
+        document.getElementById('quiz-question').innerText = `✨ ${quizData.question}`;
+        correctAnsIndex = quizData.correct_index;
+        
+        for(let i=0; i<4; i++) {
+            const btn = document.getElementById(`qbtn-${i}`);
+            btn.innerText = quizData.options[i];
+            btn.disabled = false;
+        }
+    } catch (error) {
+        console.error("AI Quiz failed, falling back to Math Quiz", error);
+        // Fallback: หากเชื่อมต่อ API ไม่ได้ ให้กลับไปใช้ควิซคณิตศาสตร์ออฟไลน์
+        const ops = ['+', '-', '*'];
+        const op = ops[Math.floor(Math.random()*ops.length)];
+        let a, b, ans;
+        if(op === '+') { a = Math.floor(Math.random()*20)+1; b = Math.floor(Math.random()*20)+1; ans = a+b; }
+        else if(op === '-') { a = Math.floor(Math.random()*20)+10; b = Math.floor(Math.random()*a); ans = a-b; }
+        else { a = Math.floor(Math.random()*10)+1; b = Math.floor(Math.random()*10)+1; ans = a*b; }
+        
+        document.getElementById('quiz-question').innerText = `(ออฟไลน์) ${a} ${op} ${b} = ?`;
+        
+        correctAnsIndex = Math.floor(Math.random()*4);
+        for(let i=0; i<4; i++) {
+            const btn = document.getElementById(`qbtn-${i}`);
+            btn.disabled = false;
+            if(i === correctAnsIndex) btn.innerText = ans;
+            else {
+                let wrongAns;
+                do { wrongAns = ans + Math.floor(Math.random()*10) - 5; } while (wrongAns === ans || wrongAns < 0);
+                btn.innerText = wrongAns;
+            }
+        }
+    }
+}
+
+window.answerQuiz = function(index) {
+    quizActive = false;
+    quizModal.style.display = 'none';
+    
+    if(index === correctAnsIndex) {
+        // WIN
+        playSound('buff');
+        robotState = 'buff';
+        robotTimer = 10;
+        waterBuffActive = true;
+        robotLabelDom.innerHTML = 'รดน้ำ 💦';
+        robotLabelDom.className = 'label-buff';
+        spawnParticles('water', 50, islandGroup);
+        showFloatingText("บัฟรดน้ำ 10วิ! (โตไว 1.5x)", robot, "#2196F3");
+    } else {
+        // LOSE
+        playSound('robot_break');
+        robotState = 'broken';
+        robotTimer = 10;
+        robotLabelDom.innerHTML = 'พัง! 10s';
+        robotLabelDom.className = 'label-broke';
+        spawnParticles('spark', 20, robot);
+        showFloatingText("ตอบผิด! หุ่นยนต์พัง", robot, "#f44336");
+    }
+}
+
+
+// --- UI LOGIC ---
+const moneyDisplay = document.getElementById('money-display');
+const invDisplay = document.getElementById('inventory-display');
+const expCost = document.getElementById('expand-cost');
+const expStat = document.getElementById('expand-status');
+const houseCostDom = document.getElementById('house-cost');
+const houseStat = document.getElementById('house-status');
+
+function updateUI() {
+    moneyDisplay.innerText = money;
+    
+    let invText = [];
+    if(inventory.tomato > 0) invText.push(`🍅x${inventory.tomato}`);
+    if(inventory.carrot > 0) invText.push(`🥕x${inventory.carrot}`);
+    if(inventory.cabbage > 0) invText.push(`🥬x${inventory.cabbage}`);
+    invDisplay.innerText = invText.length > 0 ? invText.join(' ') : 'ว่างเปล่า';
+    
+    expStat.innerText = `ปัจจุบัน: ${activePlotsCount}/${maxPlots}`;
+    if(activePlotsCount >= maxPlots) {
+        expCost.innerText = "MAX";
+        document.getElementById('btn-expand').style.opacity = "0.5";
+    }
+    
+    houseStat.innerText = `Lv. ${houseLevel}`;
+    if(houseLevel >= 3) {
+        houseCostDom.innerText = "MAX";
+        document.getElementById('btn-house').style.opacity = "0.5";
+    } else {
+        houseCostDom.innerText = `ราคา: ${houseUpgradeCost[houseLevel+1]}`;
+    }
+}
+
+window.switchTab = function(tab) {
+    document.getElementById('tab-seeds').style.display = tab === 'seeds' ? 'flex' : 'none';
+    document.getElementById('tab-build').style.display = tab === 'build' ? 'flex' : 'none';
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+}
+
+window.selectSeed = function(type) {
+    selectedSeed = type;
+    document.querySelectorAll('#tab-seeds .shop-item').forEach(el => el.classList.remove('selected'));
+    event.currentTarget.classList.add('selected');
+}
+
+window.sellAll = function() {
+    let total = 0;
+    for(let k in inventory) {
+        total += inventory[k] * cropsData[k].sell;
+        inventory[k] = 0;
+    }
+    if(total > 0) {
+        money += total;
+        playSound('coin');
+        updateUI();
+        
+        // Float text from sell button
+        const floatDiv = document.createElement('div');
+        floatDiv.className = 'floating-text';
+        floatDiv.style.color = '#4CAF50';
+        floatDiv.innerText = `+${total}`;
+        floatDiv.style.left = `90%`;
+        floatDiv.style.top = `15%`;
+        document.body.appendChild(floatDiv);
+        setTimeout(() => floatDiv.remove(), 1000);
+    }
+}
+
+window.buyExpand = function() {
+    if(activePlotsCount >= maxPlots) return;
+    if(money >= 150) {
+        money -= 150;
+        plots[activePlotsCount].mesh.material = dirtMat; // Unlock material
+        activePlotsCount++;
+        playSound('upgrade');
+        updateUI();
+        showFloatingText("ขยายแปลงสำเร็จ!", plots[activePlotsCount-1].mesh, "#FF9800");
+    } else {
+        playSound('error');
+    }
+}
+
+window.buyHouseUpgrade = function() {
+    if(houseLevel >= 3) return;
+    const cost = houseUpgradeCost[houseLevel+1];
+    if(money >= cost) {
+        money -= cost;
+        houseLevel++;
+        buildHouse(houseLevel);
+        playSound('upgrade');
+        updateUI();
+        showFloatingText(`บ้าน Lv.${houseLevel}!`, houseGroup, "#FF9800");
+    } else {
+        playSound('error');
+    }
+}
+
+// 3D to 2D Screen projection for floating text
+function showFloatingText(text, mesh, color) {
+    const vector = new THREE.Vector3();
+    mesh.getWorldPosition(vector);
+    vector.y += 2; // above object
+    
+    vector.project(camera);
+    const x = (vector.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-(vector.y * 0.5) + 0.5) * window.innerHeight;
+    
+    const div = document.createElement('div');
+    div.className = 'floating-text';
+    div.style.color = color;
+    div.innerText = text;
+    div.style.left = `${x}px`;
+    div.style.top = `${y}px`;
+    document.body.appendChild(div);
+    
+    setTimeout(() => div.remove(), 1000);
+}
+
+// --- MAIN ANIMATION LOOP ---
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    const time = clock.getElapsedTime();
+
+    controls.update();
+
+    // Animate Water
+    const positions = water.geometry.attributes.position;
+    for(let i=0; i<waterVertices.length; i++) {
+        const v = waterVertices[i];
+        const newZ = v.z + Math.sin(time * v.speed * 100 + v.ang) * v.amp;
+        positions.setZ(i, newZ);
+    }
+    positions.needsUpdate = true;
+
+    // Animate Trees swaying
+    trees.forEach(t => {
+        t.mesh.rotation.x = Math.sin(time * 2 + t.phase) * t.speed;
+        t.mesh.rotation.z = Math.cos(time * 1.5 + t.phase) * t.speed;
+    });
+
+    // Animate Smoke
+    smokeParticles.forEach(p => {
+        p.position.y += delta * 2;
+        const scale = Math.max(0, 1 - (p.position.y - p.userData.baseY)/3);
+        p.scale.set(scale, scale, scale);
+        p.position.x = p.userData.baseX + Math.sin(time * 3 + p.userData.offset) * 0.5;
+        if(p.position.y > p.userData.baseY + 3) {
+            p.position.y = p.userData.baseY;
+        }
+    });
+
+    // Robot Game Logic & Animation
+    if(robotState === 'buff') {
+        robotTimer -= delta;
+        robot.rotation.y += delta * 5; // Spin happy
+        if(robotTimer <= 0) {
+            robotState = 'normal';
+            waterBuffActive = false;
+            robot.rotation.y = Math.PI/4;
+            robotLabelDom.innerHTML = '✨ AI QUIZ 🤖';
+            robotLabelDom.className = '';
+        } else {
+            robotLabelDom.innerHTML = `รดน้ำ 💦 ${Math.ceil(robotTimer)}s`;
+        }
+    } else if (robotState === 'broken') {
+        robotTimer -= delta;
+        robot.position.x = -7 + (Math.random()-0.5)*0.2; // Shake
+        if(Math.random() < 0.1) spawnParticles('spark', 1, robot); // constant sparks
+        if(robotTimer <= 0) {
+            robotState = 'normal';
+            robot.position.x = -7;
+            robotLabelDom.innerHTML = '✨ AI QUIZ 🤖';
+            robotLabelDom.className = '';
+        } else {
+            robotLabelDom.innerHTML = `พัง! ${Math.ceil(robotTimer)}s`;
+        }
+    }
+
+    // Update Robot DOM Label Position
+    const botPos = new THREE.Vector3();
+    robot.getWorldPosition(botPos);
+    botPos.y += 4;
+    botPos.project(camera);
+    // Only show if in front of camera
+    if(botPos.z < 1) {
+        robotLabelDom.style.display = 'block';
+        robotLabelDom.style.left = `${(botPos.x * 0.5 + 0.5) * window.innerWidth}px`;
+        robotLabelDom.style.top = `${-(botPos.y * 0.5 - 0.5) * window.innerHeight}px`;
+    } else {
+        robotLabelDom.style.display = 'none';
+    }
+
+    // Physics Particles (Sparks & Water Drops)
+    for(let i = particles.length-1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.x += p.velX * delta;
+        p.mesh.position.y += p.velY * delta;
+        p.mesh.position.z += p.velZ * delta;
+        p.velY -= 9.8 * delta; // Gravity
+        p.life -= delta;
+        if(p.type === 'spark') p.mesh.scale.setScalar(p.life); // shrink sparks
+        if(p.life <= 0 || p.mesh.position.y < 0) {
+            scene.remove(p.mesh);
+            p.mesh.geometry.dispose();
+            p.mesh.material.dispose();
+            particles.splice(i, 1);
+        }
+    }
+
+    // Farm Logic Update
+    const growthMultiplier = waterBuffActive ? 1.5 : 1;
+    
+    plots.forEach(plot => {
+        if(plot.state === 'growing') {
+            plot.timer += delta * growthMultiplier;
+            const progress = Math.min(1, plot.timer / plot.maxTime);
+            
+            // Update progress bar
+            plot.barGroup.quaternion.copy(camera.quaternion); // Billboard
+            plot.barFg.scale.x = Math.max(0.01, progress);
+            
+            // Scale plant slightly while growing
+            const scale = 0.2 + (progress * 0.5);
+            plot.cropMesh.scale.set(scale, scale, scale);
+            
+            if(progress >= 1) {
+                plot.state = 'ready';
+                plot.barGroup.visible = false;
+                // Pop animation
+                plot.cropMesh.scale.set(1.2, 1.2, 1.2);
+                setTimeout(()=> { if(plot.cropMesh) plot.cropMesh.scale.set(1, 1, 1); }, 150);
+                playSound('plant'); // small pop sound when ready
+            }
+        }
+    });
+
+    renderer.render(scene, camera);
+}
+
+// Window resize handling
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Start Game Handler
+document.getElementById('start-btn').addEventListener('click', async () => {
+    document.getElementById('start-screen').style.display = 'none';
+    await initAudio();
+    updateUI();
+    animate();
+});
+
+</script>
+</body>
+</html>
